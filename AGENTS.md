@@ -8,7 +8,7 @@ cmake --build --preset=dev
 ctest --preset=dev --output-on-failure
 ```
 
-- **Submodules**: `libuv`, `uvw`, `sdl2` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
+- **Submodules**: `asio`, `sdl2` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
 - **MSVC unsupported** — use MinGW-w64 or Clang on Windows.
 
 ## CMake / module profiles
@@ -21,7 +21,7 @@ ctest --preset=dev --output-on-failure
 
 Presets `dev` / `test` / `prod` set `QIANJS_PROFILE=desktop`. `io` / `minimal` presets available for SKU CI.
 
-Module DAG: `canvas` → UI_STACK (SDL + NanoVG); `game` → GAME_STACK (frame loop) + **DEPS** `canvas`; `fs`|`timers` → libuv. Glue (`qianjs_default_plugins.g.cc`) registers plugins in topological order.
+Module DAG: `canvas` → UI_STACK (SDL + NanoVG); `game` → GAME_STACK (frame loop) + **DEPS** `canvas`; `fs`|`timers` → Asio. Glue (`qianjs_default_plugins.g.cc`) registers plugins in topological order.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ qianjs_cli_run (src/app/cli.cc)
   └─ Application::run_script / run_embedded
        └─ RuntimeInstance (one per process invocation)
        ├─ qjs::Engine + RuntimeContext (host)
-       ├─ Scheduler (libuv loop, defer queue, uv_timer)
+       ├─ Scheduler (Asio io_context / steady_timer / thread_pool, defer queue)
        └─ CanvasRegistry / PlatformCanvas (per createCanvas window)
 ```
 
@@ -68,7 +68,7 @@ Per frame:
 
 ```
 1. PollPlatform     SDL events
-2. pump_async()     libuv + defer (timers, fs → JS)
+2. pump_async()     Asio poll + defer (timers, fs → JS)
 3. update(dt,input) logic
 4. pump_microtasks()
 5. render()         ctx.* → DrawList
@@ -104,8 +104,8 @@ Headless: `QIANJS_NULL_UI=1` (record draw commands; `present` no-ops GL).
 ## Threading
 
 - Main thread: JS, SDL, scheduler, defer consumer.
-- libuv thread pool: `fs` only; callbacks **defer** to main thread.
-- Timers: `uv_timer_t` (no detached threads).
+- Asio thread pool: `fs` async I/O; callbacks **defer** to main thread.
+- Timers: `asio::steady_timer` on `asio::io_context`.
 
 ## Testing
 
@@ -113,7 +113,7 @@ Headless: `QIANJS_NULL_UI=1` (record draw commands; `present` no-ops GL).
 
 ## `src/qjs` (embedding layer)
 
-Generic QuickJS C++ bindings — **not** libuv/SDL/QianJS lifecycle. QianJS links `qjs::qjs` only.
+Generic QuickJS C++ bindings — **not** Asio/SDL/QianJS lifecycle. QianJS links `qjs::qjs` only.
 
 **Opaque boundary:** `src/qjs/include/qjs/*.h` must not include `quickjs.h` or mention `JSContext` / `JSValue` / `JSRuntime`. QianJS must not use `context().raw()` or raw QuickJS APIs; use `CallContext`, `Engine::call`, `ObjectBuilder` / `ArrayBuilder`, and `Promise::resolve(Value)` instead.
 
@@ -131,7 +131,7 @@ Generic QuickJS C++ bindings — **not** libuv/SDL/QianJS lifecycle. QianJS link
 
 QuickJS C API is only used under `src/qjs/`.
 
-Host responsibilities stay in QianJS: script files (`Embed::readTextFile` + `evalModule`), libuv defer, timers/fs/canvas/game plugins, `PromiseRegistry` on shutdown.
+Host responsibilities stay in QianJS: script files (`Embed::readTextFile` + `evalModule`), Asio defer/thread_pool, timers/fs/canvas/game plugins, `PromiseRegistry` on shutdown.
 
 ## Code layout
 
@@ -142,7 +142,7 @@ Host responsibilities stay in QianJS: script files (`Embed::readTextFile` + `eva
 | `src/app/application.*` | Script run host (`run_script` / `run_embedded`) |
 | `src/app/commands/*` | `build` / `embed` / `run` subcommands |
 | `src/runtime/instance.*` | Instance owner |
-| `src/runtime/scheduler.*` | libuv + timers + defer |
+| `src/runtime/scheduler.*` | Asio + timers + defer |
 | `src/runtime/frame_loop.*` | Game frame loop |
 | `src/runtime/promise_registry.*` | Track/reject pending `qjs::Promise*` on shutdown |
 | `src/runtime/promise_track.h` | Create/release promises tied to `RuntimeInstance` |

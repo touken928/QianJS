@@ -1,7 +1,7 @@
 #include "native/fs/fs_module.h"
 
+#include "native/fs/fs_async.h"
 #include "native/fs/fs_sync.h"
-#include "native/fs/fs_uv.h"
 
 #include <qjs/engine.h>
 #include <qjs/module.h>

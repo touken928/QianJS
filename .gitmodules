@@ -1,13 +1,9 @@
-[submodule "third_party/libuv"]
-	path = third_party/libuv
-	url = https://github.com/libuv/libuv.git
-	branch = v1.x
-[submodule "third_party/uvw"]
-	path = third_party/uvw
-	url = https://github.com/skypjack/uvw.git
 [submodule "third_party/sdl2"]
 	path = third_party/sdl2
 	url = https://github.com/libsdl-org/SDL.git
 [submodule "third_party/nanovg"]
 	path = third_party/nanovg
 	url = https://github.com/memononen/nanovg.git
+[submodule "third_party/asio"]
+	path = third_party/asio
+	url = https://github.com/chriskohlhoff/asio.git

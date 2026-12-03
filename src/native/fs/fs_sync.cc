@@ -2,8 +2,6 @@
 
 #include "native/fs/fs_stat_js.h"
 
-#include "runtime/event_loop/event_loop.h"
-
 #include <qjs/engine.h>
 #include <qjs/module.h>
 #include <qjs/value.h>
@@ -16,8 +14,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-
-#include <uv.h>
 
 namespace {
 
@@ -146,17 +142,12 @@ void install_fs_sync(qjs::Engine& eng, qjs::Module& sync) {
     }));
 
     sync.func("stat", std::function<qjs::Value(std::string)>([&eng](std::string path) -> qjs::Value {
-        uv_fs_t req;
-        uv_loop_t* lp = qianjs::event_loop::uv::loop();
-        const int r = uv_fs_stat(lp, &req, path.c_str(), nullptr);
-        if (r < 0) {
-            std::string err = uv_strerror(r);
-            uv_fs_req_cleanup(&req);
+        FsStatInfo info;
+        std::string err;
+        if (!fs_stat_path(path, info, err)) {
             return fail(eng, err);
         }
-        qjs::Value o = fs_stat_to_value(eng, req.statbuf);
-        uv_fs_req_cleanup(&req);
-        return o;
+        return fs_stat_to_value(eng, info);
     }));
 
     sync.func("unlink", std::function<qjs::Value(std::string)>([&eng](std::string pathStr) -> qjs::Value {

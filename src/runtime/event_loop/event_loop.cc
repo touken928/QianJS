@@ -3,10 +3,6 @@
 #include "runtime/instance.h"
 #include "runtime/scheduler.h"
 
-#if QIANJS_HAVE_LIBUV
-#include <uvw.hpp>
-#endif
-
 namespace qianjs::event_loop {
 
 namespace {
@@ -17,30 +13,6 @@ Scheduler* active_scheduler() {
 }
 
 } // namespace
-
-#if QIANJS_HAVE_LIBUV
-
-namespace uv {
-
-std::shared_ptr<uvw::loop> uvw_loop() {
-    Scheduler* s = active_scheduler();
-    if (!s) {
-        return nullptr;
-    }
-    return s->uvw_loop();
-}
-
-uv_loop_t* loop() {
-    Scheduler* s = active_scheduler();
-    if (!s) {
-        return nullptr;
-    }
-    return s->raw_loop();
-}
-
-} // namespace uv
-
-#endif
 
 void ensure_started() {
     if (Scheduler* s = active_scheduler()) {
@@ -53,6 +25,15 @@ void tick() {
         s->tick();
     }
 }
+
+#if QIANJS_HAVE_ASIO
+bool post_io(std::function<void()> work, std::function<void(qjs::Engine&)> on_complete) {
+    if (Scheduler* s = active_scheduler()) {
+        return s->post_io(std::move(work), std::move(on_complete));
+    }
+    return false;
+}
+#endif
 
 void defer(std::function<void(qjs::Engine&)> fn) {
     if (Scheduler* s = active_scheduler()) {

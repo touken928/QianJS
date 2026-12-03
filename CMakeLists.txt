@@ -47,8 +47,7 @@ option(QIANJS_BUILD_CLI "Build the qianjs command-line executable" ON)
 
 if(QIANJS_BUILD_CLI)
     include(${CMAKE_CURRENT_SOURCE_DIR}/src/native/native_modules.cmake)
-    include(cmake/libuv.cmake)
-    include(cmake/uvw.cmake)
+    include(cmake/asio.cmake)
 
     find_package(Threads REQUIRED)
 
@@ -80,10 +79,10 @@ if(QIANJS_BUILD_CLI)
     add_subdirectory(src/native)
 
     target_compile_definitions(qianjs_impl PUBLIC
-        "QIANJS_HAVE_LIBUV=$<BOOL:${QIANJS_NATIVE_NEED_LIBUV}>"
+        "QIANJS_HAVE_ASIO=$<BOOL:${QIANJS_NATIVE_NEED_ASIO}>"
     )
-    if(QIANJS_NATIVE_NEED_LIBUV)
-        target_link_libraries(qianjs_impl PUBLIC qianjs::libuv qianjs::uvw)
+    if(QIANJS_NATIVE_NEED_ASIO)
+        target_link_libraries(qianjs_impl PUBLIC qianjs::asio)
     endif()
     if(QIANJS_NATIVE_NEED_UI)
         include(cmake/ui.cmake)

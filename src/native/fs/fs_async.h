@@ -2,6 +2,7 @@
 
 #include <qjs/value.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 

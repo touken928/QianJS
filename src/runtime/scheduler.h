@@ -12,17 +12,11 @@
 #include <unordered_map>
 #include <vector>
 
-#if QIANJS_HAVE_LIBUV
-
-namespace uvw {
-class loop;
-}
-
-struct uv_loop_s;
-typedef struct uv_loop_s uv_loop_t;
-struct uv_timer_s;
-typedef struct uv_timer_s uv_timer_t;
-
+#if QIANJS_HAVE_ASIO
+namespace asio {
+class io_context;
+class thread_pool;
+} // namespace asio
 #endif
 
 namespace qianjs {
@@ -42,14 +36,14 @@ public:
     void set_phase(LifecyclePhase phase) { phase_ = phase; }
     LifecyclePhase phase() const { return phase_; }
 
-#if QIANJS_HAVE_LIBUV
+#if QIANJS_HAVE_ASIO
     void ensure_started();
     void tick();
-    std::shared_ptr<uvw::loop> uvw_loop();
-    uv_loop_t* raw_loop();
+    bool post_io(std::function<void()> work, std::function<void(qjs::Engine&)> on_complete);
 #else
     void ensure_started() {}
     void tick() {}
+    bool post_io(std::function<void()>, std::function<void(qjs::Engine&)>) { return false; }
 #endif
 
     void defer(std::function<void(qjs::Engine&)> fn);
@@ -74,9 +68,8 @@ private:
 
     void run_timer_callback(qjs::Engine& engine, const std::shared_ptr<TimerEntry>& entry);
 
-#if QIANJS_HAVE_LIBUV
-    static void on_uv_timer(uv_timer_t* handle);
-    void stop_uv_timer(const std::shared_ptr<TimerEntry>& entry);
+#if QIANJS_HAVE_ASIO
+    void arm_timer(const std::shared_ptr<TimerEntry>& entry);
 #endif
 
     LifecyclePhase phase_ = LifecyclePhase::Created;
@@ -87,14 +80,15 @@ private:
 
     std::atomic<int> pending_ops_{0};
 
+#if QIANJS_HAVE_ASIO
+    std::mutex loop_mu_;
+    std::unique_ptr<asio::io_context> io_ctx_;
+    std::unique_ptr<asio::thread_pool> io_pool_;
+#endif
+
     std::mutex timer_mu_;
     std::unordered_map<int64_t, std::shared_ptr<TimerEntry>> timers_;
     int64_t next_timer_id_ = 1;
-
-#if QIANJS_HAVE_LIBUV
-    std::mutex loop_mu_;
-    std::shared_ptr<uvw::loop> uv_loop_;
-#endif
 };
 
 } // namespace qianjs

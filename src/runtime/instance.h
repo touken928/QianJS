@@ -64,7 +64,7 @@ public:
     bool run_file(const std::filesystem::path& path);
     bool run_bytecode(const uint8_t* data, size_t len);
 
-    /** libuv tick + flush defer queue (macrotasks). */
+    /** Asio poll + flush defer queue (macrotasks). */
     void pump_async();
     /** QuickJS microtask queue only. */
     void pump_microtasks();

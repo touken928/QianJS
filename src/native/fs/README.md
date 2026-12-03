@@ -2,8 +2,8 @@
 
 文件系统分为两层：
 
-- **`fs`**：返回 **Promise** 的异步 API（libuv `uv_fs_*`，完成回调经 `event_loop::defer` 回到 JS 线程）。
-- **`fs.sync`**：同名函数的 **同步** 版本（阻塞当前线程；`stat` 使用 libuv 同步 `uv_fs_stat`，其余以 `std::filesystem` / 流为主）。
+- **`fs`**：返回 **Promise** 的异步 API（经 `event_loop::post_io` 在 Asio 线程池执行 `std::filesystem` / 流 / `stat`，完成回调经 `event_loop::defer` 回到 JS 线程）。
+- **`fs.sync`**：同名函数的 **同步** 版本（阻塞当前线程；以 `std::filesystem` / 流 / POSIX `stat` 为主）。
 
 不设 `options` / `flag` / `mode` 等参数：语义固定，便于维护与使用。
 

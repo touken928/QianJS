@@ -3,12 +3,27 @@
 #include "runtime/instance.h"
 
 #include <atomic>
+#include <chrono>
 #include <iostream>
 #include <utility>
 
-#if QIANJS_HAVE_LIBUV
-#include <uv.h>
-#include <uvw.hpp>
+#if QIANJS_HAVE_ASIO
+#include <asio/io_context.hpp>
+#include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
+#include <asio/thread_pool.hpp>
+
+namespace {
+void cancel_steady_timer(asio::steady_timer* timer) noexcept {
+    if (!timer) {
+        return;
+    }
+    try {
+        timer->cancel();
+    } catch (...) {
+    }
+}
+} // namespace
 #endif
 
 namespace qianjs {
@@ -20,53 +35,116 @@ struct Scheduler::TimerEntry {
     bool repeat = false;
     bool cancelled = false;
     qjs::Value callback{};
-#if QIANJS_HAVE_LIBUV
-    uv_timer_t uv{};
-    bool uv_started = false;
+#if QIANJS_HAVE_ASIO
+    std::unique_ptr<asio::steady_timer> timer;
 #endif
 };
 
 Scheduler::Scheduler() = default;
 
 Scheduler::~Scheduler() {
-#if QIANJS_HAVE_LIBUV
-    std::lock_guard<std::mutex> lock(timer_mu_);
-    for (auto& [_, entry] : timers_) {
-        if (entry && entry->uv_started) {
-            uv_timer_stop(&entry->uv);
-            entry->uv_started = false;
+#if QIANJS_HAVE_ASIO
+    {
+        std::lock_guard<std::mutex> lock(timer_mu_);
+        for (auto& [_, entry] : timers_) {
+            if (entry) {
+                entry->cancelled = true;
+                if (entry->timer) {
+                    cancel_steady_timer(entry->timer.get());
+                    entry->timer.reset();
+                }
+            }
+        }
+        timers_.clear();
+    }
+    std::unique_ptr<asio::thread_pool> pool_to_join;
+    {
+        std::lock_guard<std::mutex> lock(loop_mu_);
+        pool_to_join = std::move(io_pool_);
+        if (io_ctx_) {
+            io_ctx_->stop();
         }
     }
-    timers_.clear();
+    if (pool_to_join) {
+        pool_to_join->stop();
+        pool_to_join->join();
+    }
 #endif
 }
 
-#if QIANJS_HAVE_LIBUV
+#if QIANJS_HAVE_ASIO
 
 void Scheduler::ensure_started() {
     std::lock_guard<std::mutex> lock(loop_mu_);
-    if (!uv_loop_)
-        uv_loop_ = uvw::loop::create();
-}
-
-std::shared_ptr<uvw::loop> Scheduler::uvw_loop() {
-    ensure_started();
-    std::lock_guard<std::mutex> lock(loop_mu_);
-    return uv_loop_;
-}
-
-uv_loop_t* Scheduler::raw_loop() {
-    return uvw_loop()->raw();
+    if (!io_ctx_) {
+        io_ctx_ = std::make_unique<asio::io_context>();
+    }
+    if (!io_pool_) {
+        io_pool_ = std::make_unique<asio::thread_pool>(4);
+    }
 }
 
 void Scheduler::tick() {
     ensure_started();
-    std::lock_guard<std::mutex> lock(loop_mu_);
-    if (uv_loop_)
-        uv_loop_->run(uvw::loop::run_mode::NOWAIT);
+    asio::io_context* ctx = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(loop_mu_);
+        ctx = io_ctx_.get();
+    }
+    if (ctx) {
+        if (ctx->stopped()) {
+            ctx->restart();
+        }
+        ctx->poll();
+    }
 }
 
-#endif // QIANJS_HAVE_LIBUV
+bool Scheduler::post_io(std::function<void()> work, std::function<void(qjs::Engine&)> on_complete) {
+    if (!phase_allows_js(phase_)) {
+        return false;
+    }
+    ensure_started();
+    asio::thread_pool* pool = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(loop_mu_);
+        pool = io_pool_.get();
+    }
+    if (!pool) {
+        return false;
+    }
+    begin_operation();
+    asio::post(*pool, [this, work = std::move(work), on_complete = std::move(on_complete)]() mutable {
+        work();
+        this->defer([on_complete = std::move(on_complete)](qjs::Engine& eng) mutable {
+            on_complete(eng);
+        });
+        this->end_operation();
+    });
+    return true;
+}
+
+void Scheduler::arm_timer(const std::shared_ptr<TimerEntry>& entry) {
+    if (!entry || !entry->timer || entry->cancelled) {
+        return;
+    }
+    entry->timer->expires_after(std::chrono::milliseconds(entry->delay_ms));
+    std::weak_ptr<TimerEntry> weak = entry;
+    entry->timer->async_wait([this, weak](const asio::error_code& ec) {
+        if (ec) {
+            return;
+        }
+        auto e = weak.lock();
+        if (!e || e->cancelled || !phase_allows_js(phase_)) {
+            return;
+        }
+        if (e->repeat) {
+            arm_timer(e);
+        }
+        this->defer([this, e](qjs::Engine& eng) { this->run_timer_callback(eng, e); });
+    });
+}
+
+#endif // QIANJS_HAVE_ASIO
 
 void Scheduler::defer(std::function<void(qjs::Engine&)> fn) {
     if (!phase_allows_js(phase_)) {
@@ -122,41 +200,6 @@ bool Scheduler::has_pending_deferred() const {
     return !defer_pending_.empty();
 }
 
-#if QIANJS_HAVE_LIBUV
-
-void Scheduler::stop_uv_timer(const std::shared_ptr<TimerEntry>& entry) {
-    if (!entry || !entry->uv_started) {
-        return;
-    }
-    uv_timer_stop(&entry->uv);
-    entry->uv_started = false;
-}
-
-void Scheduler::on_uv_timer(uv_timer_t* handle) {
-    if (!handle || !handle->data) {
-        return;
-    }
-    auto* entry = static_cast<TimerEntry*>(handle->data);
-    Scheduler* self = entry->owner;
-    if (!self || entry->cancelled) {
-        return;
-    }
-    std::shared_ptr<TimerEntry> shared_entry;
-    {
-        std::lock_guard<std::mutex> lock(self->timer_mu_);
-        auto it = self->timers_.find(entry->id);
-        if (it != self->timers_.end()) {
-            shared_entry = it->second;
-        }
-    }
-    if (!shared_entry) {
-        return;
-    }
-    self->defer([self, shared_entry](qjs::Engine& e) { self->run_timer_callback(e, shared_entry); });
-}
-
-#endif
-
 void Scheduler::run_timer_callback(qjs::Engine& engine, const std::shared_ptr<TimerEntry>& entry) {
     if (!entry || entry->cancelled || !phase_allows_js(phase_)) {
         return;
@@ -172,8 +215,10 @@ void Scheduler::run_timer_callback(qjs::Engine& engine, const std::shared_ptr<Ti
 
     if (!entry->repeat) {
         entry->cancelled = true;
-#if QIANJS_HAVE_LIBUV
-        stop_uv_timer(entry);
+#if QIANJS_HAVE_ASIO
+        if (entry->timer) {
+            cancel_steady_timer(entry->timer.get());
+        }
 #endif
         {
             std::lock_guard<std::mutex> lock(timer_mu_);
@@ -192,7 +237,7 @@ bool Scheduler::add_timer(qjs::Value callback, int64_t delay_ms, bool repeat, in
         return false;
     }
 
-#if !QIANJS_HAVE_LIBUV
+#if !QIANJS_HAVE_ASIO
     (void)callback;
     (void)delay_ms;
     (void)repeat;
@@ -208,27 +253,22 @@ bool Scheduler::add_timer(qjs::Value callback, int64_t delay_ms, bool repeat, in
         delay_ms = 1;
     }
 
+    asio::io_context* ctx = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(loop_mu_);
+        ctx = io_ctx_.get();
+    }
+    if (!ctx) {
+        return false;
+    }
+
     auto entry = std::make_shared<TimerEntry>();
     entry->owner = this;
     entry->id = next_timer_id_++;
     entry->delay_ms = delay_ms;
     entry->repeat = repeat;
     entry->callback = std::move(callback);
-
-    uv_loop_t* loop = raw_loop();
-    if (uv_timer_init(loop, &entry->uv) != 0) {
-        entry->callback = {};
-        return false;
-    }
-    entry->uv.data = entry.get();
-
-    const uint64_t delay = static_cast<uint64_t>(delay_ms);
-    const uint64_t repeat_ms = repeat ? static_cast<uint64_t>(delay_ms) : 0;
-    if (uv_timer_start(&entry->uv, &Scheduler::on_uv_timer, delay, repeat_ms) != 0) {
-        entry->callback = {};
-        return false;
-    }
-    entry->uv_started = true;
+    entry->timer = std::make_unique<asio::steady_timer>(*ctx);
 
     {
         std::lock_guard<std::mutex> lock(timer_mu_);
@@ -236,6 +276,7 @@ bool Scheduler::add_timer(qjs::Value callback, int64_t delay_ms, bool repeat, in
     }
 
     begin_operation();
+    arm_timer(entry);
     out_id = entry->id;
     return true;
 #endif
@@ -257,14 +298,17 @@ void Scheduler::cancel_timer(int64_t id) {
         return;
     }
     entry->cancelled = true;
-#if QIANJS_HAVE_LIBUV
-    stop_uv_timer(entry);
+#if QIANJS_HAVE_ASIO
+    if (entry->timer) {
+        cancel_steady_timer(entry->timer.get());
+    }
 #endif
     end_operation();
     defer([entry](qjs::Engine&) { entry->callback = {}; });
 }
 
 void Scheduler::shutdown(qjs::Engine& engine) {
+    (void)engine;
     phase_ = LifecyclePhase::Shutdown;
 
     std::vector<std::shared_ptr<TimerEntry>> remaining;
@@ -282,11 +326,29 @@ void Scheduler::shutdown(qjs::Engine& engine) {
             continue;
         }
         entry->cancelled = true;
-#if QIANJS_HAVE_LIBUV
-        stop_uv_timer(entry);
+#if QIANJS_HAVE_ASIO
+        if (entry->timer) {
+            cancel_steady_timer(entry->timer.get());
+            entry->timer.reset();
+        }
 #endif
         entry->callback = {};
     }
+
+#if QIANJS_HAVE_ASIO
+    std::unique_ptr<asio::thread_pool> pool_to_join;
+    {
+        std::lock_guard<std::mutex> lock(loop_mu_);
+        pool_to_join = std::move(io_pool_);
+        if (io_ctx_) {
+            io_ctx_->stop();
+        }
+    }
+    if (pool_to_join) {
+        pool_to_join->stop();
+        pool_to_join->join();
+    }
+#endif
 
     {
         std::lock_guard<std::mutex> lock(defer_mu_);

@@ -21,7 +21,7 @@ All registration lives in **[`native_modules.cmake`](native_modules.cmake)**:
 | `io` | + timers, fs |
 | `desktop` | + canvas, game |
 
-`fs` / `timers` **REQUIRES** `LIBUV`. `canvas` **REQUIRES** `UI_STACK` (SDL + NanoVG + `src/platform/`). `game` **DEPS** `canvas`, **REQUIRES** `GAME_STACK` (`frame_loop`, input/render systems); `game.run` / `game.isKeyDown`.
+`fs` / `timers` **REQUIRES** `ASIO`. `canvas` **REQUIRES** `UI_STACK` (SDL + NanoVG + `src/platform/`). `game` **DEPS** `canvas`, **REQUIRES** `GAME_STACK` (`frame_loop`, input/render systems); `game.run` / `game.isKeyDown`.
 
 ### Generated glue (do not edit)
 

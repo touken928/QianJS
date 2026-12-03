@@ -181,7 +181,7 @@ function(_qianjs_write_generated_headers ENABLED_SORTED GEN_DIR PROFILE)
     set(QIANJS_GENERATED_PLUGINS_CC "${GEN_DIR}/qianjs_default_plugins.g.cc" PARENT_SCOPE)
 endfunction()
 
-# Attach cataloged modules to TARGET; sets QIANJS_NATIVE_NEED_LIBUV / NEED_UI in parent scope.
+# Attach cataloged modules to TARGET; sets QIANJS_NATIVE_NEED_ASIO / NEED_UI in parent scope.
 function(qianjs_native_attach TARGET)
     if(NOT TARGET ${TARGET})
         message(FATAL_ERROR "qianjs_native_attach: target '${TARGET}' does not exist")
@@ -191,7 +191,7 @@ function(qianjs_native_attach TARGET)
     _qianjs_resolve_enabled_modules(_enabled)
     _qianjs_topo_sort_modules("${_enabled}" _sorted)
 
-    set(_need_libuv OFF)
+    set(_need_asio OFF)
     set(_need_ui OFF)
     set(_src_root "${CMAKE_SOURCE_DIR}/src/native")
 
@@ -205,8 +205,8 @@ function(qianjs_native_attach TARGET)
             endforeach()
             target_sources(${TARGET} PRIVATE ${_abs_sources})
         endif()
-        if("LIBUV" IN_LIST _requires)
-            set(_need_libuv ON)
+        if("ASIO" IN_LIST _requires)
+            set(_need_asio ON)
         endif()
         if("UI_STACK" IN_LIST _requires)
             set(_need_ui ON)
@@ -226,11 +226,11 @@ function(qianjs_native_attach TARGET)
     _qianjs_write_generated_headers("${_sorted}" "${CMAKE_BINARY_DIR}/generated" "${QIANJS_PROFILE}")
     target_sources(${TARGET} PRIVATE "${QIANJS_GENERATED_PLUGINS_CC}")
 
-    set(QIANJS_NATIVE_NEED_LIBUV ${_need_libuv} PARENT_SCOPE)
+    set(QIANJS_NATIVE_NEED_ASIO ${_need_asio} PARENT_SCOPE)
     set(QIANJS_NATIVE_NEED_UI ${_need_ui} PARENT_SCOPE)
     set(QIANJS_NATIVE_ENABLED_MODULES "${_sorted}" PARENT_SCOPE)
 
-    message(STATUS "qianjs profile='${QIANJS_PROFILE}' modules='${_sorted}' libuv=${_need_libuv} ui=${_need_ui}")
+    message(STATUS "qianjs profile='${QIANJS_PROFILE}' modules='${_sorted}' asio=${_need_asio} ui=${_need_ui}")
 endfunction()
 
 # --- catalog (defaults OFF; profile or -DQIANJS_MODULE_* turns modules on) ---
@@ -252,7 +252,7 @@ qianjs_module(timers
     CLASS TimersPlugin
     HEADER native/timers/timers_module.h
     SOURCES timers/timers_module.cc
-    REQUIRES LIBUV
+    REQUIRES ASIO
 )
 
 qianjs_module(fs
@@ -260,11 +260,10 @@ qianjs_module(fs
     HEADER native/fs/fs_module.h
     SOURCES
         fs/fs_module.cc
-        fs/fs_uv.cc
-        fs/fs_ops.cc
+        fs/fs_async.cc
         fs/fs_stat_js.cc
         fs/fs_sync.cc
-    REQUIRES LIBUV
+    REQUIRES ASIO
 )
 
 qianjs_module(canvas

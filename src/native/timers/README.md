@@ -1,6 +1,6 @@
 # timers 模块（基础定时器）
 
-提供 `setTimeout` / `setInterval` 以及对应清理函数。`qianjs run` 在脚本结束后会调用 **`RuntimeInstance::run_until_idle()`**（排空 libuv、defer 与微任务）。
+提供 `setTimeout` / `setInterval` 以及对应清理函数。`qianjs run` 在脚本结束后会调用 **`RuntimeInstance::run_until_idle()`**（排空 Asio、defer 与微任务）。
 
 ## 导入
 
@@ -15,7 +15,7 @@ import { setTimeout, setInterval, clearTimeout, clearInterval } from 'timers';
 - `callback`：无参数函数。
 - `delayMs`：毫秒，负数按 `0` 处理。
 - 返回：`number`（timer id），供 `clearTimeout` 使用。
-- 实现：`uv_timer_t` 在共享 libuv 循环上触发，经 `event_loop::defer` 在 **JS 主线程** 执行回调。
+- 实现：`asio::steady_timer` 在共享 `asio::io_context` 上触发，经 `event_loop::defer` 在 **JS 主线程** 执行回调。
 
 ### `setInterval(callback, delayMs)`
 
@@ -29,7 +29,7 @@ import { setTimeout, setInterval, clearTimeout, clearInterval } from 'timers';
 
 ## 插件初始化
 
-加载本模块时会调用 `event_loop::ensure_started()`；与 `fs`（若启用）共用同一 libuv 循环。
+加载本模块时会调用 `event_loop::ensure_started()`；与 `fs`（若启用）共用同一调度器。
 
 ## 示例
 
