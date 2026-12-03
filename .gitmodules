@@ -1,6 +1,3 @@
-[submodule "third_party/qjs"]
-	path = third_party/qjs
-	url = https://github.com/touken928/qjs
 [submodule "third_party/libuv"]
 	path = third_party/libuv
 	url = https://github.com/libuv/libuv.git

@@ -8,7 +8,7 @@ cmake --build --preset=dev
 ctest --preset=dev --output-on-failure
 ```
 
-- **Submodules**: `qjs`, `libuv`, `uvw`, `sdl2` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
+- **Submodules**: `libuv`, `uvw`, `sdl2` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
 - **MSVC unsupported** — use MinGW-w64 or Clang on Windows.
 
 ## CMake / module profiles
@@ -111,11 +111,11 @@ Headless: `QIANJS_NULL_UI=1` (record draw commands; `present` no-ops GL).
 
 - `qianjs::test::TestRuntime` → `instance.initialize()` → `begin_script_execution()` → `run_module` (`engine.evalModule(...).success`) → `rt.drain()` → `run_until_idle()`.
 
-## `third_party/qjs` (embedding layer)
+## `src/qjs` (embedding layer)
 
 Generic QuickJS C++ bindings — **not** libuv/SDL/QianJS lifecycle. QianJS links `qjs::qjs` only.
 
-**Opaque boundary:** `include/qjs/*.h` must not include `quickjs.h` or mention `JSContext` / `JSValue` / `JSRuntime`. QianJS must not use `context().raw()` or raw QuickJS APIs; use `CallContext`, `Engine::call`, `ObjectBuilder` / `ArrayBuilder`, and `Promise::resolve(Value)` instead.
+**Opaque boundary:** `src/qjs/include/qjs/*.h` must not include `quickjs.h` or mention `JSContext` / `JSValue` / `JSRuntime`. QianJS must not use `context().raw()` or raw QuickJS APIs; use `CallContext`, `Engine::call`, `ObjectBuilder` / `ArrayBuilder`, and `Promise::resolve(Value)` instead.
 
 | Include | Role |
 |---------|------|
@@ -129,7 +129,7 @@ Generic QuickJS C++ bindings — **not** libuv/SDL/QianJS lifecycle. QianJS link
 | `<qjs/value.h>` | `qjs::Value` — opaque handle |
 | `<qjs/qjs.h>` | Umbrella include |
 
-QuickJS C API is only used under `third_party/qjs/src/`.
+QuickJS C API is only used under `src/qjs/`.
 
 Host responsibilities stay in QianJS: script files (`Embed::readTextFile` + `evalModule`), libuv defer, timers/fs/canvas/game plugins, `PromiseRegistry` on shutdown.
 
@@ -151,3 +151,4 @@ Host responsibilities stay in QianJS: script files (`Embed::readTextFile` + `eva
 | `src/native/native_modules.cmake` | Module catalog, profile, glue generation |
 | `src/native/native_contract.h` | Module threading/defer contract |
 | `src/native/*` | JS bindings |
+| `src/qjs/*` | Internalized QuickJS C++ embedding layer (`qjs::qjs`) |

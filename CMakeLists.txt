@@ -40,7 +40,8 @@ if(QIANJS_BUILD_TESTS)
     add_library(qianjs::gtest_main ALIAS qianjs_gtest_main)
 endif()
 
-include(cmake/qjs.cmake)
+include(cmake/quickjs.cmake)
+add_subdirectory(src/qjs)
 
 option(QIANJS_BUILD_CLI "Build the qianjs command-line executable" ON)
 

@@ -15,7 +15,7 @@
 
 | 文件 | `third_party` | 对外使用的 Target |
 |------|---------------|-------------------|
-| `qjs.cmake` | `qjs`（内含 QuickJS FetchContent） | `qjs::qjs`、`qjs::quickjs`（上游命名，保持不变） |
+| `quickjs.cmake` | 无（`FetchContent` `bellard/quickjs`） | `quickjs`、`qjs::quickjs` |
 | `libuv.cmake` | `libuv` | `qianjs::libuv` → `ALIAS` `uv_a` |
 | `uvw.cmake` | `uvw` | `qianjs::uvw`：`INTERFACE` 库再 `ALIAS`（因上游 `uvw::uvw` 已是 `ALIAS`，CMake 禁止链式 `ALIAS`） |
 | `ui.cmake` | `sdl2` | `qianjs::ui_deps`：`INTERFACE`，链 **SDL2::SDL2-static**（或 **SDL2::SDL2**）及可选 **SDL2::SDL2main**（`add_subdirectory(third_party/sdl2)`；仅 `QIANJS_MODULE_UI=ON` 时由根 `CMakeLists.txt` `include` 并链到 `qianjs_impl`） |

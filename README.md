@@ -61,7 +61,7 @@ log('Hello, QianJS!');
 qianjs run main.js
 ```
 
-> 首次配置需要联网，`third_party/qjs` 会通过 FetchContent 拉取 QuickJS。
+> 首次配置需要联网，`cmake/quickjs.cmake` 会通过 FetchContent 拉取 QuickJS。
 
 ---
 
@@ -129,7 +129,7 @@ add_executable(myapp main.cc)
 target_link_libraries(myapp PRIVATE qjs::qjs)
 ```
 
-公开 API 头文件位于 `third_party/qjs/include/qjs/`，核心入口如 `#include <qjs/engine.h>`，命名空间为 `qjs::`。
+公开 API 头文件位于 `src/qjs/include/qjs/`，核心入口如 `#include <qjs/engine.h>`，命名空间为 `qjs::`。
 
 ---
 
@@ -166,12 +166,12 @@ ctest --preset=test --output-on-failure
 
 | 路径 | 说明 |
 |------|------|
-| `cmake/` | 第三方依赖封装（`qjs`、`libuv`、`uvw`、`ui.cmake`→SDL2、`nanovg.cmake` 等） |
+| `cmake/` | 第三方依赖封装（`quickjs`、`libuv`、`uvw`、`ui.cmake`→SDL2、`nanovg.cmake` 等） |
 | `src/app/` | CLI（`main`、`cli`、子命令）与 `Application` 脚本宿主 |
 | `src/runtime/` | `RuntimeInstance`、调度器、帧循环、嵌入辅助 |
 | `src/native/` | 内置 native 模块与自动胶水生成 |
+| `src/qjs/` | 内置 QuickJS C++ 封装层（`qjs::qjs`） |
 | `tests/` | `qianjs_tests`（目录布局对齐 `src/`，见 [`tests/README.md`](tests/README.md)） |
-| `third_party/qjs` | qjs 子模块（封装与 QuickJS 拉取逻辑） |
 | `third_party/sdl2` | SDL2 源码子模块（canvas UI stack） |
 | `third_party/nanovg` | NanoVG（Canvas 2D 绘制） |
 
@@ -183,8 +183,7 @@ ctest --preset=test --output-on-failure
 
 | 组件 | 来源 |
 |------|------|
-| QuickJS | 由 `third_party/qjs` 通过 FetchContent 从 [bellard/quickjs](https://github.com/bellard/quickjs) 获取 |
-| qjs | 子模块 [touken928/qjs](https://github.com/touken928/qjs) |
+| QuickJS | 由 `cmake/quickjs.cmake` 通过 FetchContent 从 [bellard/quickjs](https://github.com/bellard/quickjs) 获取 |
 | libuv / uvw | 子模块 |
 | GoogleTest | CMake **FetchContent**，写在根 **`CMakeLists.txt`**（`QIANJS_BUILD_TESTS=ON` 时；首次 configure 需联网） |
 | SDL2 / NanoVG | 子模块 **`third_party/sdl2`**、**`third_party/nanovg`**；desktop / **`QIANJS_MODULE_CANVAS`** 时编入 |
@@ -195,4 +194,4 @@ ctest --preset=test --output-on-failure
 
 QianJS 原创代码采用 [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html)（全文见 [`LICENSE`](LICENSE)）。
 
-第三方依赖保留各自许可证（见 `third_party/**/LICENSE` 或上游说明）。QuickJS 源码遵循 [bellard/quickjs](https://github.com/bellard/quickjs) 的许可；`third_party/qjs` 子模块封装代码许可见 [`third_party/qjs/LICENSE`](third_party/qjs/LICENSE)。
+第三方依赖保留各自许可证（见 `third_party/**/LICENSE` 或上游说明）。QuickJS 源码遵循 [bellard/quickjs](https://github.com/bellard/quickjs) 的许可。
