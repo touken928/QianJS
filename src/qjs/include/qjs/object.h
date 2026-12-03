@@ -57,13 +57,19 @@ public:
     ObjectBuilder& func(std::string_view name, std::function<void(double)> f);
     ObjectBuilder& func(std::string_view name, std::function<void(double, double)> f);
     ObjectBuilder& func(std::string_view name, std::function<void(double, double, double, double)> f);
+    ObjectBuilder& func(std::string_view name, std::function<void(double, double, double, double, double, double)> f);
     ObjectBuilder& func(std::string_view name, std::function<void(std::string)> f);
     ObjectBuilder& func(std::string_view name, std::function<void(std::string, double, double)> f);
+    ObjectBuilder& func(std::string_view name, std::function<void(std::string, Value)> f);
     ObjectBuilder& func(std::string_view name, std::function<void(Value)> f);
+    ObjectBuilder& func(std::string_view name, std::function<void(std::vector<Value>)> f);
     ObjectBuilder& func(std::string_view name, std::function<double()> f);
     ObjectBuilder& func(std::string_view name, std::function<Value()> f);
     ObjectBuilder& func(std::string_view name, std::function<Value(std::string)> f);
     ObjectBuilder& func(std::string_view name, std::function<Value(double)> f);
+
+    /** Defines an enumerable/configurable accessor property (`getter` and/or `setter` may be empty). */
+    ObjectBuilder& accessor(std::string_view name, std::function<Value()> getter, std::function<void(Value)> setter);
 
     Value build();
 

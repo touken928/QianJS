@@ -217,6 +217,11 @@ ArrayBuilder Engine::array() {
     return ArrayBuilder(*this);
 }
 
+Result<Value> Engine::call(const Value& fn, const Value& arg0) {
+    const Value* const argv[] = {&arg0};
+    return call(fn, argv, 1);
+}
+
 Result<Value> Engine::call(const Value& fn, const Value& arg0, const Value& arg1) {
     const Value* const argv[] = {&arg0, &arg1};
     return call(fn, argv, 2);
@@ -254,6 +259,15 @@ Result<Value> Engine::getGlobal(std::string_view name) {
         return Result<Value>::fail(ErrorInfo{"getGlobal failed", {}, {}});
     }
     return Result<Value>::ok(detail::makeValue(c, v));
+}
+
+bool Engine::setGlobal(std::string_view name, Value value) {
+    JSContext* c = detail::engineJsContext(*this);
+    JSValue g = JS_GetGlobalObject(c);
+    JSValue v = detail::raw(value);
+    const int ret = JS_SetPropertyStr(c, g, std::string(name).c_str(), JS_DupValue(c, v));
+    JS_FreeValue(c, g);
+    return ret >= 0;
 }
 
 } // namespace qjs

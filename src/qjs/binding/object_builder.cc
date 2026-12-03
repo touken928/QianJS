@@ -97,18 +97,27 @@ ObjectBuilder& ObjectBuilder::setBoolProperty(std::string_view name, bool value)
     return *this;
 }
 
+namespace {
+
+JSValue makeCFunction(JSContext* ctx, std::vector<std::unique_ptr<qjs::detail::FuncHolder>>& funcs,
+                      std::unique_ptr<qjs::detail::FuncHolder> wrap) {
+    qjs::detail::FuncHolder* holder = wrap.get();
+    funcs.push_back(std::move(wrap));
+    JSValue funcData = JS_NewObjectClass(ctx, qjs::funcClassId());
+    JS_SetOpaque(funcData, holder);
+    JSValue jfn = JS_NewCFunctionData(ctx, qjs::ModuleInstaller::callFuncTrampoline, 0, 0, 1, &funcData);
+    JS_FreeValue(ctx, funcData);
+    return jfn;
+}
+
+} // namespace
+
 #define QJS_OBJECT_BIND_FUNC(SIG, RET, ...)                                                                            \
     ObjectBuilder& ObjectBuilder::func(std::string_view name, std::function<SIG> f) {                                  \
         if (!impl_ || impl_->built || !impl_->engine) {                                                                \
             return *this;                                                                                              \
         }                                                                                                              \
-        auto wrap = detail::makeFuncHolder<RET, ##__VA_ARGS__>(std::move(f));                                         \
-        detail::FuncHolder* holder = wrap.get();                                                                       \
-        impl_->funcs.push_back(std::move(wrap));                                                                       \
-        JSValue funcData = JS_NewObjectClass(impl_->ctx, funcClassId());                                             \
-        JS_SetOpaque(funcData, holder);                                                                                \
-        JSValue jfn = JS_NewCFunctionData(impl_->ctx, ModuleInstaller::callFuncTrampoline, 0, 0, 1, &funcData);       \
-        JS_FreeValue(impl_->ctx, funcData);                                                                            \
+        JSValue jfn = makeCFunction(impl_->ctx, impl_->funcs, detail::makeFuncHolder<RET, ##__VA_ARGS__>(std::move(f))); \
         JS_SetPropertyStr(impl_->ctx, impl_->obj, std::string(name).c_str(), jfn);                                   \
         return *this;                                                                                                  \
     }
@@ -117,15 +126,35 @@ QJS_OBJECT_BIND_FUNC(void(), void)
 QJS_OBJECT_BIND_FUNC(void(double), void, double)
 QJS_OBJECT_BIND_FUNC(void(double, double), void, double, double)
 QJS_OBJECT_BIND_FUNC(void(double, double, double, double), void, double, double, double, double)
+QJS_OBJECT_BIND_FUNC(void(double, double, double, double, double, double), void, double, double, double, double, double, double)
 QJS_OBJECT_BIND_FUNC(void(std::string), void, std::string)
 QJS_OBJECT_BIND_FUNC(void(std::string, double, double), void, std::string, double, double)
+QJS_OBJECT_BIND_FUNC(void(std::string, Value), void, std::string, Value)
 QJS_OBJECT_BIND_FUNC(void(Value), void, Value)
+QJS_OBJECT_BIND_FUNC(void(std::vector<Value>), void, std::vector<Value>)
 QJS_OBJECT_BIND_FUNC(double(), double)
 QJS_OBJECT_BIND_FUNC(Value(), Value)
 QJS_OBJECT_BIND_FUNC(Value(std::string), Value, std::string)
 QJS_OBJECT_BIND_FUNC(Value(double), Value, double)
 
 #undef QJS_OBJECT_BIND_FUNC
+
+ObjectBuilder& ObjectBuilder::accessor(std::string_view name, std::function<Value()> getter,
+                                       std::function<void(Value)> setter) {
+    if (!impl_ || impl_->built || !impl_->engine) {
+        return *this;
+    }
+    JSValue get_fn = getter
+        ? makeCFunction(impl_->ctx, impl_->funcs, detail::makeFuncHolder<Value>(std::move(getter)))
+        : JS_UNDEFINED;
+    JSValue set_fn = setter
+        ? makeCFunction(impl_->ctx, impl_->funcs, detail::makeFuncHolder<void, Value>(std::move(setter)))
+        : JS_UNDEFINED;
+    JSAtom atom = JS_NewAtomLen(impl_->ctx, name.data(), name.size());
+    JS_DefinePropertyGetSet(impl_->ctx, impl_->obj, atom, get_fn, set_fn, JS_PROP_CONFIGURABLE | JS_PROP_ENUMERABLE);
+    JS_FreeAtom(impl_->ctx, atom);
+    return *this;
+}
 
 Value ObjectBuilder::build() {
     if (!impl_ || impl_->built) {

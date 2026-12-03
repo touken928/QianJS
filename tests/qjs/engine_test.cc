@@ -311,3 +311,37 @@ TEST(JsEngine, ContextPumpMicrotasks) {
     engine.context().pumpMicrotasks();
     EXPECT_FALSE(engine.context().isJobPending());
 }
+
+TEST(JsEngine, ObjectBuilderAccessorGetterSetter) {
+    qjs::Engine engine;
+    int value = 10;
+    qjs::Value obj = engine.object()
+        .accessor(
+            "prop",
+            [&engine, &value]() -> qjs::Value { return engine.int64(value); },
+            [&value](qjs::Value v) {
+                if (auto n = v.toInt32(); n.success) {
+                    value = n.value;
+                }
+            })
+        .build();
+    ASSERT_TRUE(engine.setGlobal("testObj", std::move(obj)));
+    EXPECT_TRUE(status_ok(engine.evalScript(
+        "acc.js",
+        "if (testObj.prop !== 10) throw new Error('get');\n"
+        "testObj.prop = 42;\n"
+        "if (testObj.prop !== 42) throw new Error('set');\n")));
+    EXPECT_EQ(value, 42);
+}
+
+TEST(JsEngine, EngineCallSingleArgAndSetGlobal) {
+    qjs::Engine engine;
+    ASSERT_TRUE(status_ok(engine.evalScript("fn.js", "globalThis.addOne = (x) => x + 1;\n")));
+    auto fn = engine.getGlobal("addOne");
+    ASSERT_TRUE(fn.success);
+    auto res = engine.call(fn.value, engine.int64(9));
+    ASSERT_TRUE(res.success);
+    auto n = res.value.toInt32();
+    ASSERT_TRUE(n.success);
+    EXPECT_EQ(n.value, 10);
+}

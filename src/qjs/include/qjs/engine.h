@@ -66,8 +66,10 @@ public:
     ObjectBuilder object();
     ArrayBuilder array();
     Result<Value> call(const Value& fn, const Value* const* args = nullptr, size_t argc = 0);
+    Result<Value> call(const Value& fn, const Value& arg0);
     Result<Value> call(const Value& fn, const Value& arg0, const Value& arg1);
     Result<Value> getGlobal(std::string_view name);
+    bool setGlobal(std::string_view name, Value value);
 
     template <typename T>
     void setHost(T* ptr) {

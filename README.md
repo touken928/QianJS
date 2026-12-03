@@ -1,27 +1,8 @@
 <h1 align="center">QianJS</h1>
 
 <p align="center">
-  <strong>轻量、可嵌入、可裁剪的 JavaScript 运行时：支持 ES 模块与字节码运行、脚本编译与嵌入分发，并内置 <code>console</code>、<code>process</code>、<code>timers</code>、<code>fs</code> 等常用模块。</strong>
+  <strong>轻量、可嵌入的 JavaScript 运行时：支持 ES 模块与字节码运行、脚本编译与独立可执行文件打包，内置 <code>console</code>、<code>process</code>、<code>timers</code>、<code>fs</code>、标准 <code>canvas</code>（Canvas 2D）、Web 兼容层及 <code>kontra</code>（Kontra.js 10.0.2）。</strong>
 </p>
-
-<p align="center">
-  <a href="https://en.cppreference.com/w/cpp/17"><img src="https://img.shields.io/badge/c++-17-blue.svg?style=for-the-badge&logo=c%2B%2B" alt="C++17"></a>
-  <a href="https://cmake.org/"><img src="https://img.shields.io/badge/cmake-3.16+-064F8C.svg?style=for-the-badge&logo=cmake" alt="CMake 3.16+"></a>
-  <a href="https://github.com/touken928/qianjs/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/touken928/qianjs/ci.yml?style=for-the-badge&logo=githubactions&label=CI" alt="CI"></a>
-  <a href="https://github.com/touken928/qianjs/stargazers"><img src="https://img.shields.io/github/stars/touken928/qianjs?style=for-the-badge&color=yellow&logo=github" alt="GitHub stars"></a>
-</p>
-
----
-
-## 项目定位
-
-QianJS 面向“可嵌入、可裁剪”的运行时场景，提供：
-
-- `qianjs run`：运行 `.js` 或 `.qbc`
-- `qianjs build`：把 JS 编译到 `./dist/<name>.qbc`
-- `qianjs embed`：把字节码附加到可执行文件副本，生成独立程序
-- 原生模块：`console`、`process`、`timers`、`fs` / `fs.sync`
-- CMake 集成：可直接链接 `qjs::qjs`，不必构建 CLI
 
 ---
 
@@ -40,28 +21,46 @@ cd qianjs
 git submodule update --init --recursive
 ```
 
-### 2) 构建
+### 2) 构建与测试
 
 ```bash
 cmake --preset=dev
 cmake --build --preset=dev
+ctest --preset=dev --output-on-failure
 ```
 
-可执行文件路径为 `build/bin/qianjs`。
+可执行文件路径为 `build/bin/qianjs`。首次配置需联网以通过 FetchContent 拉取 QuickJS 与 GoogleTest。
 
-### 3) 运行示例
+### 3) 使用 Kontra.js（内置）
 
 ```javascript
-// main.js
-import { log } from 'console';
-log('Hello, QianJS!');
+import { init, Sprite, GameLoop } from 'kontra';
+
+const { canvas } = init();
+const sprite = Sprite({ x: 100, y: 100, width: 32, height: 32, color: '#38bdf8', dx: 2 });
+
+const loop = GameLoop({
+  update() {
+    sprite.update();
+    if (sprite.x > canvas.width) sprite.x = -sprite.width;
+  },
+  render() {
+    sprite.render();
+  },
+});
+
+loop.start();
 ```
 
 ```bash
-qianjs run main.js
+qianjs run examples/breakout.js
 ```
 
-> 首次配置需要联网，`cmake/quickjs.cmake` 会通过 FetchContent 拉取 QuickJS。
+无头运行（CI / 无显示器）：
+
+```bash
+QIANJS_NULL_UI=1 ./build/bin/qianjs run examples/breakout.js 128
+```
 
 ---
 
@@ -78,87 +77,15 @@ qianjs build main.js              # 输出 ./dist/main.qbc
 qianjs embed dist/main.qbc        # 生成可独立运行的可执行文件副本
 ```
 
-### 嵌入执行规则
-
-无参数启动时，`qianjs` 会按顺序尝试：
-
-1. 可执行文件尾部魔数为 `QIANJSBC` 的嵌入字节码
-2. 可执行文件同目录下 `<exe名>.qbc`
-3. 当前目录下 `<exe名>.qbc`
-
 ---
 
-## CMake 选项
+## 内置模块与 Web 兼容
 
-| 选项 | 说明 |
-|------|------|
-| `QIANJS_BUILD_CLI` | 构建 `qianjs` 可执行文件 |
-| `QIANJS_BUILD_TESTS` | 构建 `qianjs_tests` |
-| `QIANJS_PROFILE` | 模块 SKU：`minimal` / `io` / `desktop`；空或 `custom` 时用下方 `QIANJS_MODULE_*` |
-| `QIANJS_MODULE_*` | 按模块覆盖（目录见 [`src/native/native_modules.cmake`](src/native/native_modules.cmake)） |
+运行时初始化时会自动注册全部内置模块并在 `globalThis` 上安装浏览器全局兼容层：
 
-**Profile 一览**
-
-| Profile | 包含模块 |
-|---------|----------|
-| `minimal` | console, process |
-| `io` | + timers, fs（依赖 standalone Asio） |
-| `desktop` | + canvas（Canvas 2D 子集）+ game（`game.run` 帧循环） |
-
-`cmake --preset=dev` 使用 `QIANJS_PROFILE=desktop`。另有 `minimal` / `io` preset 便于 SKU 构建。
-
-说明：
-
-- `fs` / `timers` 关闭时不会引入 `asio`（`QIANJS_HAVE_ASIO=0`）。
-- `desktop` 需子模块 **`third_party/sdl3`** 与 **`third_party/nanovg`**；Linux 还需 OpenGL 与 X11 开发包（Debian/Ubuntu 示例：`libgl1-mesa-dev`、`libx11-dev`、`libxext-dev` 等，与 SDL3 X11 后端一致）。无头/CI：`QIANJS_NULL_UI=1`，示例可传最大帧数如 `qianjs run examples/snake.js 64`。
-- 生成头文件：`build/generated/qianjs_modules.h`（含 `QIANJS_BUILD_PROFILE`、`QIANJS_BUILD_MODULES`）、`qianjs_default_plugins.g.h`。
-- `qianjs help` 打印当前构建的 profile 与模块列表。
-
----
-
-## 在其他 CMake 工程中使用
-
-如果你只想用 `qjs::qjs`（不需要 CLI）：
-
-```cmake
-set(QIANJS_BUILD_CLI OFF CACHE BOOL "" FORCE)
-set(QIANJS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(path/to/qianjs qianjs_build)
-
-add_executable(myapp main.cc)
-target_link_libraries(myapp PRIVATE qjs::qjs)
-```
-
-公开 API 头文件位于 `src/qjs/include/qjs/`，核心入口如 `#include <qjs/engine.h>`，命名空间为 `qjs::`。
-
----
-
-## 测试
-
-启用 **`QIANJS_BUILD_TESTS`**（默认开启）时通过 **FetchContent** 获取 GoogleTest；首次 **`cmake --preset`** 需联网。
-
-```bash
-cmake --preset=test
-cmake --build --preset=test
-ctest --preset=test --output-on-failure
-```
-
-**CI**： [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-
----
-
-## 模块文档
-
-- [`console`](src/native/console/README.md)
-- [`process`](src/native/process/README.md)
-- [`timers`](src/native/timers/README.md)
-- [`fs`](src/native/fs/README.md)
-- [`canvas`](src/native/canvas/README.md)（desktop）
-- [`game`](src/native/game/README.md)（desktop，依赖 canvas）
-
-模块 CMake 接线和目录规范：[`src/native/README.md`](src/native/README.md)。
-
-弹球打砖块：`examples/breakout.js`；贪吃蛇：`examples/snake.js`；双人五子棋：`examples/gomoku.js`（`canvas` + `game`）；多窗口（仅 `canvas` + `timers`）：`examples/multi_windows.js`。
+- **`kontra`**：内置 [Kontra.js 10.0.2](https://straker.github.io/kontra/)（`init`、`Sprite`、`SpriteSheet`、`GameLoop`、`Vector`、`Pool`、`Quadtree`、`Text`、`Scene`、`TileEngine`、`initKeys`/`keyPressed`、`initPointer`、`loadImage`/`loadData`、`setStoreItem`/`getStoreItem` 等）。
+- **全局 Web API**：`window`、`self`、`document`（`createElement('canvas')`、`querySelector`、`getElementById`）、`EventTarget`、`Image`（`stb_image` 解码 PNG/JPG/BMP/TGA/GIF + `drawImage`）、`Audio` stub、`URL`、`fetch`、`localStorage`、`performance.now`、`requestAnimationFrame`/`cancelAnimationFrame`、`setTimeout`/`setInterval`、`console`。
+- **原生模块**：`console`、`process`、`timers`、`fs`（异步 `Promise` + `fs.sync`）、`canvas`（标准 Canvas 2D 子集）、`web`。
 
 ---
 
@@ -166,32 +93,17 @@ ctest --preset=test --output-on-failure
 
 | 路径 | 说明 |
 |------|------|
-| `cmake/` | 第三方依赖封装（`quickjs`、`asio`、`ui.cmake`→SDL3、`nanovg.cmake` 等） |
-| `src/app/` | CLI（`main`、`cli`、子命令）与 `Application` 脚本宿主 |
-| `src/runtime/` | `RuntimeInstance`、调度器、帧循环、嵌入辅助 |
-| `src/native/` | 内置 native 模块与自动胶水生成 |
 | `src/qjs/` | 内置 QuickJS C++ 封装层（`qjs::qjs`） |
-| `tests/` | `qianjs_tests`（目录布局对齐 `src/`，见 [`tests/README.md`](tests/README.md)） |
-| `third_party/sdl3` | SDL3 源码子模块（canvas UI stack） |
-| `third_party/nanovg` | NanoVG（Canvas 2D 绘制） |
-
-更多构建策略见：[`cmake/README.md`](cmake/README.md)。
-
----
-
-## 依赖
-
-| 组件 | 来源 |
-|------|------|
-| QuickJS | 由 `cmake/quickjs.cmake` 通过 FetchContent 从 [bellard/quickjs](https://github.com/bellard/quickjs) 获取 |
-| Asio（standalone） | 子模块 **`third_party/asio`** |
-| GoogleTest | CMake **FetchContent**，写在根 **`CMakeLists.txt`**（`QIANJS_BUILD_TESTS=ON` 时；首次 configure 需联网） |
-| SDL3 / NanoVG | 子模块 **`third_party/sdl3`**、**`third_party/nanovg`**；desktop / **`QIANJS_MODULE_CANVAS`** 时编入 |
+| `src/core/` | `RuntimeInstance`、Asio 调度器（定时器 / rAF / 线程池）、Promise 跟踪、字节码嵌入 |
+| `src/gfx/` | SDL3 窗口/事件映射、NanoVG 渲染命令队列、`ImageStore`（`stb_image`） |
+| `src/modules/` | 全量内置 JS 模块（`console`、`process`、`timers`、`fs`、`canvas`、`web`、`builtins`） |
+| `src/cli/` | CLI 入口、`Application` 与 `build`/`embed`/`run` 命令 |
+| `third_party/` | `asio`（子模块）、`sdl3`（子模块）、`nanovg`、`kontra/kontra.mjs` |
+| `examples/` | `breakout.js`（Kontra.js 打砖块游戏）、`windows.js`（原生多窗口示例） |
+| `tests/` | `qianjs_tests`（目录布局对齐 `src/`：`qjs/`、`core/`、`cli/`、`modules/`） |
 
 ---
 
 ## 许可证
 
-QianJS 原创代码采用 [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html)（全文见 [`LICENSE`](LICENSE)）。
-
-第三方依赖保留各自许可证（见 `third_party/**/LICENSE` 或上游说明）。QuickJS 源码遵循 [bellard/quickjs](https://github.com/bellard/quickjs) 的许可。
+QianJS 原创代码采用 [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html)（全文见 [`LICENSE`](LICENSE)）。第三方依赖各自保留原有许可证（QuickJS、Asio、SDL3、NanoVG、Kontra.js）。
