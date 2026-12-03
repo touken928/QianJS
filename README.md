@@ -110,7 +110,7 @@ qianjs embed dist/main.qbc        # 生成可独立运行的可执行文件副�
 说明：
 
 - `fs` / `timers` 关闭时不会引入 `asio`（`QIANJS_HAVE_ASIO=0`）。
-- `desktop` 需子模块 **`third_party/sdl2`** 与 **`third_party/nanovg`**；Linux 还需 OpenGL 与 X11 开发包（Debian/Ubuntu 示例：`libgl1-mesa-dev`、`libx11-dev`、`libxext-dev` 等，与 SDL2 X11 后端一致）。无头/CI：`QIANJS_NULL_UI=1`，示例可传最大帧数如 `qianjs run examples/snake.js 64`。
+- `desktop` 需子模块 **`third_party/sdl3`** 与 **`third_party/nanovg`**；Linux 还需 OpenGL 与 X11 开发包（Debian/Ubuntu 示例：`libgl1-mesa-dev`、`libx11-dev`、`libxext-dev` 等，与 SDL3 X11 后端一致）。无头/CI：`QIANJS_NULL_UI=1`，示例可传最大帧数如 `qianjs run examples/snake.js 64`。
 - 生成头文件：`build/generated/qianjs_modules.h`（含 `QIANJS_BUILD_PROFILE`、`QIANJS_BUILD_MODULES`）、`qianjs_default_plugins.g.h`。
 - `qianjs help` 打印当前构建的 profile 与模块列表。
 
@@ -166,13 +166,13 @@ ctest --preset=test --output-on-failure
 
 | 路径 | 说明 |
 |------|------|
-| `cmake/` | 第三方依赖封装（`quickjs`、`asio`、`ui.cmake`→SDL2、`nanovg.cmake` 等） |
+| `cmake/` | 第三方依赖封装（`quickjs`、`asio`、`ui.cmake`→SDL3、`nanovg.cmake` 等） |
 | `src/app/` | CLI（`main`、`cli`、子命令）与 `Application` 脚本宿主 |
 | `src/runtime/` | `RuntimeInstance`、调度器、帧循环、嵌入辅助 |
 | `src/native/` | 内置 native 模块与自动胶水生成 |
 | `src/qjs/` | 内置 QuickJS C++ 封装层（`qjs::qjs`） |
 | `tests/` | `qianjs_tests`（目录布局对齐 `src/`，见 [`tests/README.md`](tests/README.md)） |
-| `third_party/sdl2` | SDL2 源码子模块（canvas UI stack） |
+| `third_party/sdl3` | SDL3 源码子模块（canvas UI stack） |
 | `third_party/nanovg` | NanoVG（Canvas 2D 绘制） |
 
 更多构建策略见：[`cmake/README.md`](cmake/README.md)。
@@ -186,7 +186,7 @@ ctest --preset=test --output-on-failure
 | QuickJS | 由 `cmake/quickjs.cmake` 通过 FetchContent 从 [bellard/quickjs](https://github.com/bellard/quickjs) 获取 |
 | Asio（standalone） | 子模块 **`third_party/asio`** |
 | GoogleTest | CMake **FetchContent**，写在根 **`CMakeLists.txt`**（`QIANJS_BUILD_TESTS=ON` 时；首次 configure 需联网） |
-| SDL2 / NanoVG | 子模块 **`third_party/sdl2`**、**`third_party/nanovg`**；desktop / **`QIANJS_MODULE_CANVAS`** 时编入 |
+| SDL3 / NanoVG | 子模块 **`third_party/sdl3`**、**`third_party/nanovg`**；desktop / **`QIANJS_MODULE_CANVAS`** 时编入 |
 
 ---
 

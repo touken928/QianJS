@@ -3,7 +3,7 @@
 #include <qjs/engine.h>
 #include <qjs/value.h>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <cstdint>
 #include <vector>

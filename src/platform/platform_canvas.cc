@@ -6,7 +6,7 @@
 #define GL_SILENCE_DEPRECATION 1
 #include <OpenGL/gl3.h>
 #else
-#include <SDL_opengl.h>
+#include <SDL3/SDL_opengl.h>
 #endif
 
 #include "nanovg.h"
@@ -17,29 +17,6 @@
 #include <cstdlib>
 
 namespace qianjs::platform {
-
-namespace {
-
-Uint32 event_window_id(const SDL_Event& e) {
-    switch (e.type) {
-    case SDL_WINDOWEVENT:
-        return e.window.windowID;
-    case SDL_KEYDOWN:
-    case SDL_KEYUP:
-        return e.key.windowID;
-    case SDL_MOUSEMOTION:
-        return e.motion.windowID;
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP:
-        return e.button.windowID;
-    case SDL_MOUSEWHEEL:
-        return e.button.windowID;
-    default:
-        return 0;
-    }
-}
-
-} // namespace
 
 int PlatformCanvas::sdl_video_refcount_ = 0;
 
@@ -65,7 +42,7 @@ bool PlatformCanvas::init(int w, int h, const std::string& title) {
     }
 
     if (sdl_video_refcount_ == 0) {
-        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             inited_ = false;
             return false;
         }
@@ -86,8 +63,7 @@ bool PlatformCanvas::init(int w, int h, const std::string& title) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
-    window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
+    window_ = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window_) {
         destroy();
         return false;
@@ -141,7 +117,7 @@ float PlatformCanvas::pixel_ratio() const {
     }
     int dw = 0;
     int dh = 0;
-    SDL_GL_GetDrawableSize(window_, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window_, &dw, &dh);
     if (w_ <= 0) {
         return 1.0f;
     }
@@ -156,7 +132,7 @@ void PlatformCanvas::destroy() {
         nvg_ = nullptr;
     }
     if (gl_context_) {
-        SDL_GL_DeleteContext(gl_context_);
+        SDL_GL_DestroyContext(gl_context_);
         gl_context_ = nullptr;
     }
     if (window_) {
@@ -190,7 +166,7 @@ void PlatformCanvas::present() {
     SDL_GL_MakeCurrent(window_, gl_context_);
     int dw = w_;
     int dh = h_;
-    SDL_GL_GetDrawableSize(window_, &dw, &dh);
+    SDL_GetWindowSizeInPixels(window_, &dw, &dh);
     const float ratio = pixel_ratio();
     draws_.execute(nvg_, font_face_, static_cast<float>(w_), static_cast<float>(h_), ratio);
     SDL_GL_SwapWindow(window_);
@@ -203,11 +179,11 @@ void PlatformCanvas::poll_events(std::vector<SDL_Event>& out) const {
     }
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
+        if (e.type == SDL_EVENT_QUIT) {
             out.push_back(e);
             continue;
         }
-        const Uint32 wid = event_window_id(e);
+        const Uint32 wid = sdl_event_window_id(e);
         if (wid != 0 && wid != sdl_window_id_) {
             continue;
         }
@@ -217,15 +193,14 @@ void PlatformCanvas::poll_events(std::vector<SDL_Event>& out) const {
 
 bool PlatformCanvas::batch_quit_or_escape(const std::vector<SDL_Event>& events, Uint32 window_id) {
     for (const SDL_Event& e : events) {
-        if (e.type == SDL_QUIT) {
+        if (e.type == SDL_EVENT_QUIT) {
             return true;
         }
-        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE &&
-            e.window.windowID == window_id) {
+        if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == window_id) {
             return true;
         }
-        if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE &&
-            (e.window.windowID == 0 || e.window.windowID == window_id)) {
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE &&
+            (e.key.windowID == 0 || e.key.windowID == window_id)) {
             return true;
         }
     }

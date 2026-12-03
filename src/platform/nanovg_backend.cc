@@ -4,7 +4,7 @@
 #define GL_SILENCE_DEPRECATION 1
 #include <OpenGL/gl3.h>
 #elif defined(_WIN32)
-#include <SDL_opengl.h>
+#include <SDL3/SDL_opengl.h>
 #else
 #ifndef GL_GLEXT_PROTOTYPES
 #define GL_GLEXT_PROTOTYPES 1

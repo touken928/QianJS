@@ -27,25 +27,25 @@ const char* mouse_button_name(Uint8 b) {
 
 qjs::Value sdl_event_to_value(qjs::Engine& engine, const SDL_Event& e) {
     switch (e.type) {
-    case SDL_QUIT:
+    case SDL_EVENT_QUIT:
         return engine.object().set("type", "quit").build();
-    case SDL_KEYDOWN:
-    case SDL_KEYUP: {
-        const char* t = e.type == SDL_KEYDOWN ? "keydown" : "keyup";
-        const char* kn = SDL_GetKeyName(e.key.keysym.sym);
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP: {
+        const char* t = e.type == SDL_EVENT_KEY_DOWN ? "keydown" : "keyup";
+        const char* kn = SDL_GetKeyName(e.key.key);
         if (!kn) {
             kn = "";
         }
         return engine.object()
             .set("type", t)
-            .set("repeat", e.key.repeat != 0)
-            .set("scancode", static_cast<int64_t>(e.key.keysym.scancode))
-            .set("sym", static_cast<int64_t>(e.key.keysym.sym))
-            .set("mod", static_cast<int64_t>(e.key.keysym.mod))
+            .set("repeat", e.key.repeat)
+            .set("scancode", static_cast<int64_t>(e.key.scancode))
+            .set("sym", static_cast<int64_t>(e.key.key))
+            .set("mod", static_cast<int64_t>(e.key.mod))
             .set("key", kn)
             .build();
     }
-    case SDL_MOUSEMOTION:
+    case SDL_EVENT_MOUSE_MOTION:
         return engine.object()
             .set("type", "mousemove")
             .set("x", e.motion.x)
@@ -54,9 +54,9 @@ qjs::Value sdl_event_to_value(qjs::Engine& engine, const SDL_Event& e) {
             .set("dy", e.motion.yrel)
             .set("which", static_cast<int64_t>(e.motion.which))
             .build();
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP: {
-        const char* t = e.type == SDL_MOUSEBUTTONDOWN ? "mousedown" : "mouseup";
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        const char* t = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? "mousedown" : "mouseup";
         return engine.object()
             .set("type", t)
             .set("button", mouse_button_name(e.button.button))
@@ -67,7 +67,7 @@ qjs::Value sdl_event_to_value(qjs::Engine& engine, const SDL_Event& e) {
             .set("which", static_cast<int64_t>(e.button.which))
             .build();
     }
-    case SDL_MOUSEWHEEL:
+    case SDL_EVENT_MOUSE_WHEEL:
         return engine.object()
             .set("type", "mousewheel")
             .set("x", e.wheel.x)
@@ -83,13 +83,9 @@ qjs::Value sdl_event_to_value(qjs::Engine& engine, const SDL_Event& e) {
 qjs::Value events_to_value(qjs::Engine& engine, const std::vector<SDL_Event>& events, Uint32 window_id) {
     auto arr = engine.array();
     for (const SDL_Event& e : events) {
-        if (window_id != 0 && e.type != SDL_QUIT) {
-            if (e.type == SDL_WINDOWEVENT && e.window.windowID != window_id) {
-                continue;
-            }
-            if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_MOUSEMOTION ||
-                    e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL) &&
-                e.window.windowID != 0 && e.window.windowID != window_id) {
+        if (window_id != 0 && e.type != SDL_EVENT_QUIT) {
+            const Uint32 wid = sdl_event_window_id(e);
+            if (wid != 0 && wid != window_id) {
                 continue;
             }
         }
@@ -103,9 +99,9 @@ qjs::Value events_to_value(qjs::Engine& engine, const std::vector<SDL_Event>& ev
 }
 
 qjs::Value mouse_state_value(qjs::Engine& engine, bool null_mode, SDL_Window* window) {
-    int x = 0;
-    int y = 0;
-    Uint32 mask = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    SDL_MouseButtonFlags mask = 0;
     if (!null_mode) {
         if (window && SDL_GetMouseFocus() != window) {
             mask = 0;
@@ -115,12 +111,12 @@ qjs::Value mouse_state_value(qjs::Engine& engine, bool null_mode, SDL_Window* wi
                 int wx = 0;
                 int wy = 0;
                 SDL_GetWindowPosition(window, &wx, &wy);
-                x -= wx;
-                y -= wy;
+                x -= static_cast<float>(wx);
+                y -= static_cast<float>(wy);
             }
         }
     }
-    const auto down = [mask](int btn) { return (mask & SDL_BUTTON(btn)) != 0; };
+    const auto down = [mask](int btn) { return (mask & SDL_BUTTON_MASK(btn)) != 0; };
     qjs::Value buttons = engine.object()
                             .set("left", down(SDL_BUTTON_LEFT))
                             .set("middle", down(SDL_BUTTON_MIDDLE))
@@ -135,20 +131,20 @@ qjs::Value mod_state_value(qjs::Engine& engine, bool null_mode) {
     const SDL_Keymod mod = null_mode ? static_cast<SDL_Keymod>(0) : SDL_GetModState();
     const auto f = [&](SDL_Keymod flag) { return (mod & flag) != 0; };
     return engine.object()
-        .set("shift", f(KMOD_SHIFT))
-        .set("ctrl", f(KMOD_CTRL))
-        .set("alt", f(KMOD_ALT))
-        .set("gui", f(KMOD_GUI))
-        .set("num", f(KMOD_NUM))
-        .set("caps", f(KMOD_CAPS))
-        .set("lshift", f(KMOD_LSHIFT))
-        .set("rshift", f(KMOD_RSHIFT))
-        .set("lctrl", f(KMOD_LCTRL))
-        .set("rctrl", f(KMOD_RCTRL))
-        .set("lalt", f(KMOD_LALT))
-        .set("ralt", f(KMOD_RALT))
-        .set("lgui", f(KMOD_LGUI))
-        .set("rgui", f(KMOD_RGUI))
+        .set("shift", f(SDL_KMOD_SHIFT))
+        .set("ctrl", f(SDL_KMOD_CTRL))
+        .set("alt", f(SDL_KMOD_ALT))
+        .set("gui", f(SDL_KMOD_GUI))
+        .set("num", f(SDL_KMOD_NUM))
+        .set("caps", f(SDL_KMOD_CAPS))
+        .set("lshift", f(SDL_KMOD_LSHIFT))
+        .set("rshift", f(SDL_KMOD_RSHIFT))
+        .set("lctrl", f(SDL_KMOD_LCTRL))
+        .set("rctrl", f(SDL_KMOD_RCTRL))
+        .set("lalt", f(SDL_KMOD_LALT))
+        .set("ralt", f(SDL_KMOD_RALT))
+        .set("lgui", f(SDL_KMOD_LGUI))
+        .set("rgui", f(SDL_KMOD_RGUI))
         .set("raw", static_cast<int64_t>(mod))
         .build();
 }
@@ -163,12 +159,12 @@ qjs::Value is_key_down_value(qjs::Engine& engine, bool null_mode, const qjs::Val
     } else if (auto s = key_arg.toString(); s.success) {
         key = SDL_GetKeyFromName(s.value.c_str());
     }
-    const SDL_Scancode sc = SDL_GetScancodeFromKey(key);
-    const Uint8* st = SDL_GetKeyboardState(nullptr);
-    if (sc == SDL_SCANCODE_UNKNOWN) {
+    const SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
+    const bool* st = SDL_GetKeyboardState(nullptr);
+    if (sc == SDL_SCANCODE_UNKNOWN || !st) {
         return engine.boolValue(false);
     }
-    return engine.boolValue(st[sc] != 0);
+    return engine.boolValue(st[sc]);
 }
 
 } // namespace qianjs::platform

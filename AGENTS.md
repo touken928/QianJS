@@ -8,7 +8,7 @@ cmake --build --preset=dev
 ctest --preset=dev --output-on-failure
 ```
 
-- **Submodules**: `asio`, `sdl2` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
+- **Submodules**: `asio`, `sdl3` (window/events). **NanoVG** is vendored under `third_party/nanovg` (not a submodule yet).
 - **MSVC unsupported** — use MinGW-w64 or Clang on Windows.
 
 ## CMake / module profiles

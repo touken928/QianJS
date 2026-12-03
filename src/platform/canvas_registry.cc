@@ -1,29 +1,8 @@
 #include "platform/canvas_registry.h"
 
+#include "platform/js_bridge.h"
+
 namespace qianjs::platform {
-
-namespace {
-
-Uint32 event_window_id(const SDL_Event& e) {
-    switch (e.type) {
-    case SDL_WINDOWEVENT:
-        return e.window.windowID;
-    case SDL_KEYDOWN:
-    case SDL_KEYUP:
-        return e.key.windowID;
-    case SDL_MOUSEMOTION:
-        return e.motion.windowID;
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP:
-        return e.button.windowID;
-    case SDL_MOUSEWHEEL:
-        return e.wheel.windowID;
-    default:
-        return 0;
-    }
-}
-
-} // namespace
 
 uint64_t CanvasRegistry::create(int width, int height, const std::string& title) {
     const uint64_t id = next_id_++;
@@ -57,10 +36,10 @@ void CanvasRegistry::destroy_all() {
 }
 
 uint64_t CanvasRegistry::find_canvas_id_for_event(const SDL_Event& e) const {
-    if (e.type == SDL_QUIT) {
+    if (e.type == SDL_EVENT_QUIT) {
         return 0;
     }
-    const Uint32 wid = event_window_id(e);
+    const Uint32 wid = sdl_event_window_id(e);
     if (wid == 0) {
         return 0;
     }
@@ -75,7 +54,7 @@ uint64_t CanvasRegistry::find_canvas_id_for_event(const SDL_Event& e) const {
 void CanvasRegistry::pump_events() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
+        if (e.type == SDL_EVENT_QUIT) {
             quit_requested_ = true;
             continue;
         }

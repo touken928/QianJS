@@ -17,7 +17,7 @@
 |------|---------------|-------------------|
 | `quickjs.cmake` | 无（`FetchContent` `bellard/quickjs`） | `quickjs`、`qjs::quickjs` |
 | `asio.cmake` | `asio` | `qianjs::asio`：`INTERFACE` 库 `ALIAS`（定义 `ASIO_STANDALONE`） |
-| `ui.cmake` | `sdl2` | `qianjs::ui_deps`：`INTERFACE`，链 **SDL2::SDL2-static**（或 **SDL2::SDL2**）及可选 **SDL2::SDL2main**（`add_subdirectory(third_party/sdl2)`；仅 `QIANJS_MODULE_UI=ON` 时由根 `CMakeLists.txt` `include` 并链到 `qianjs_impl`） |
+| `ui.cmake` | `sdl3` | `qianjs::ui_deps`：`INTERFACE`，链 **SDL3::SDL3-static**（或 **SDL3::SDL3**）（`add_subdirectory(third_party/sdl3)`；仅 `QIANJS_MODULE_UI=ON` 时由根 `CMakeLists.txt` `include` 并链到 `qianjs_impl`） |
 
 可执行文件 **`qianjs`** 链接静态库 **`qianjs_impl`**（CLI + **`event_loop`** + 启用的 native 模块）；**`qjs::qjs`**、**`Threads`**、按需 **`asio`** 挂在 **`qianjs_impl`** 上。其它 **`cmake/*.cmake`** 可按模块 **`if(QIANJS_MODULE_…)`** **`include`**，并仅在需要时 **`target_link_libraries(qianjs …)`**。例外：**`asio.cmake`** 在 **`QIANJS_BUILD_CLI`** 时**总是** **`include`**；**`qianjs_impl`** 是否链接 **`qianjs::asio`**、是否定义 **`QIANJS_HAVE_ASIO`** 由 `timers`/`fs` 决定。脚本带幂等保护。内置模块源码与胶水生成见 **`src/native/`**（**`CMakeLists.txt`**、**`native_modules.cmake`**）。约定说明见 **`src/native/README.md`**。
 
